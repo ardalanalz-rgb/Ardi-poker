@@ -24,7 +24,7 @@ def score5(cs):
  if g[0][0]==2:return (1,g[0][1],*[x for x in v if x!=g[0][1]])
  return (0,*v)
 def best(cs): return max(score5(x) for x in itertools.combinations(cs,5))
-def room_new(): return dict(players={},order=[],dealer=None,hand=0,phase="waiting",deck=[],board=[],pot=0,current=0,minraise=2000,turn=None,hands={},bets={},folded=set(),acted=set(),message="برای شروع، دوستانتان را به میز دعوت کنید.",last_activity=time.time())
+def room_new(): return dict(players={},order=[],host=None,dealer=None,hand=0,phase="waiting",deck=[],board=[],pot=0,current=0,minraise=2000,turn=None,hands={},bets={},folded=set(),acted=set(),message="برای شروع، دوستانتان را به میز دعوت کنید.",last_activity=time.time())
 def active(r): return [x for x in r["hands"] if x not in r["folded"]]
 def nxt(r,after,eligible=None):
  o=r["order"]; start=o.index(after) if after in o else -1
@@ -36,7 +36,7 @@ def public(r,uid):
  ps=[]
  for p in r["order"]:
   x=r["players"][p]; ps.append(dict(id=p,name=x["name"],stack=x["stack"],bet=r["bets"].get(p,0),dealer=p==r["dealer"],folded=p in r["folded"],me=p==uid,allin=x["stack"]==0 and p in r["hands"]))
- return dict(players=ps,phase=r["phase"],board=r["board"],pot=r["pot"],current_bet=r["current"],turn=r["turn"],hand=r["hand"],my_cards=r["hands"].get(uid,[]),message=r["message"],can_act=uid==r["turn"])
+ return dict(players=ps,host=r.get("host"),phase=r["phase"],board=r["board"],pot=r["pot"],current_bet=r["current"],turn=r["turn"],hand=r["hand"],my_cards=r["hands"].get(uid,[]),message=r["message"],can_act=uid==r["turn"])
 def settle(r):
  a=active(r)
  if len(a)==1: winners=a
@@ -109,13 +109,15 @@ async def ws(websocket:WebSocket,room_id:str,user_id:str,name:str):
    if len(r["players"])>=MAX:
     await websocket.send_json({"error":"میز پر است؛ ظرفیت حداکثر ۹ نفر است."});await websocket.close();return
    r["players"][user_id]={"name":name[:22],"stack":STARTING};r["order"].append(user_id)
+   if r["host"] is None:r["host"]=user_id
   sockets.setdefault(room_id,[]).append((websocket,user_id));r["message"]=name[:22]+" به میز پیوست."
   await broadcast(room_id)
  try:
   while True:
    d=await websocket.receive_json()
    async with lock:
-    if d.get("cmd")=="start" and r["phase"] in ("waiting","showdown"):start(r)
+    if d.get("cmd")=="start" and user_id==r.get("host") and r["phase"] in ("waiting","showdown"):start(r)
+    elif d.get("cmd")=="start":r["message"]="فقط سازندهٔ میز می‌تواند دست بعدی را شروع کند."
     elif d.get("cmd")=="rebuy" and r["players"][user_id]["stack"]==0 and r["phase"] in ("waiting","showdown"):
      r["players"][user_id]["stack"]+=STARTING;r["message"]=name[:22]+" دوباره وارد بازی شد."
     elif d.get("cmd")=="act":
