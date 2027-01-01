@@ -30,7 +30,7 @@ def nxt(r,after,eligible=None):
  o=r["order"]; start=o.index(after) if after in o else -1
  for i in range(1,len(o)+1):
   p=o[(start+i)%len(o)]
-  if p in r["hands"] and p not in r["folded"] and (eligible is None or p in eligible): return p
+  if p in r["hands"] and p not in r["folded"] and r["players"][p]["stack"] > 0 and (eligible is None or p in eligible): return p
  return None
 def public(r,uid):
  ps=[]
